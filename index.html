@@ -111,6 +111,7 @@
         <div class="row mt left">
           <button class="btn btn-primary" id="startMyGameBtn" onclick="startTeamGame()">▶ Iniciar mi juego</button>
           <button class="btn btn-secondary" onclick="showScreen('host')">📊 Ver ranking</button>
+          <button class="btn btn-danger host-only" onclick="closeCurrentGame()">🛑 Finalizar sala</button>
         </div>
       </div>
       <div>
@@ -129,6 +130,7 @@
       <span class="badge" id="hostCountLabel">0 equipos</span>
       <button class="btn btn-secondary" onclick="copyJoinLink()">🔗 Copiar enlace</button>
       <button class="btn btn-secondary" onclick="showScreen('lobby')">← Lobby</button>
+      <button class="btn btn-danger host-only" onclick="closeCurrentGame()">🛑 Finalizar sala</button>
     </div>
     <div id="leaderboardBox"></div>
   </div>
@@ -180,10 +182,11 @@
       <li>Cada grupo abre el mismo enlace desde su celular, presiona <strong>Unirse como equipo</strong>, escribe el código, nombre e integrantes.</li>
       <li>Cuando estén los equipos, cada grupo presiona <strong>Iniciar mi juego</strong>.</li>
       <li>El ranking muestra en vivo puntaje, sala actual, respuestas correctas, tiempo restante y estado.</li>
+      <li>Si el presentador presiona <strong>Finalizar sala</strong>, el código queda cerrado y los jugadores no podrán seguir usando esa sala.</li>
       <li>Gana el equipo que consiga mejor puntaje. En empate, gana quien termine con más tiempo restante.</li>
     </ol>
     <div class="notice mt">
-      Para que funcione realmente entre varios celulares debes configurar Firebase Realtime Database y reemplazar el objeto <strong>firebaseConfig</strong> en el código.
+      Esta versión usa Firebase Realtime Database. Ya tiene configurado el bloque <strong>firebaseConfig</strong> que venías usando.
     </div>
     <div class="row mt left"><button class="btn btn-secondary" onclick="showScreen('home')">← Inicio</button></div>
   </div>
@@ -192,12 +195,9 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
   import {
-    getDatabase, ref, set, update, onValue, get, child, serverTimestamp
+    getDatabase, ref, set, update, onValue, get, child, serverTimestamp, onDisconnect
   } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
-  // ============================================================
-  // 1) REEMPLAZA ESTO CON TU CONFIGURACIÓN REAL DE FIREBASE
-  // ============================================================
   const firebaseConfig = {
     apiKey: "AIzaSyAbQv5oE81ccCLstkKKqEtKxTrNVzcmdbw",
     authDomain: "logica1-cf3b3.firebaseapp.com",
@@ -211,9 +211,6 @@
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
 
-  // ============================================================
-  // PREGUNTAS / SALAS
-  // ============================================================
   const rooms = [
     {
       name:"🔵 SALA 1 — Unión de Conjuntos",
@@ -286,9 +283,6 @@
     }
   ];
 
-  // ============================================================
-  // ESTADO LOCAL
-  // ============================================================
   let gameCode = localStorage.getItem('escapeGameCode') || '';
   let teamId = localStorage.getItem('escapeTeamId') || '';
   let teamName = localStorage.getItem('escapeTeamName') || '';
@@ -302,10 +296,8 @@
   let syncInterval = null;
   let roomStartTime = 0;
   let answered = false;
+  let gameClosedHandled = false;
 
-  // ============================================================
-  // UTILIDADES
-  // ============================================================
   function showScreen(id){
     document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
     document.getElementById(id).classList.add('active');
@@ -335,11 +327,54 @@
     localStorage.setItem('escapeDigits', JSON.stringify(collectedDigits));
   }
 
+  function clearLocalGame(){
+    stopTimer();
+    [
+      'escapeGameCode','escapeTeamId','escapeTeamName','escapeIsHost','escapeCurrentRoom',
+      'escapeScore','escapeCorrectCount','escapeTimerSeconds','escapeDigits'
+    ].forEach(key => localStorage.removeItem(key));
+
+    gameCode = '';
+    teamId = '';
+    teamName = '';
+    isHost = false;
+    currentRoom = 0;
+    score = 0;
+    correctCount = 0;
+    timerSeconds = 1200;
+    collectedDigits = ['?','?','?','?','?','?','?'];
+    updateTopbar();
+  }
+
+  function updateHostButtons(){
+    document.querySelectorAll('.host-only').forEach(btn => {
+      btn.style.display = isHost ? 'inline-flex' : 'none';
+    });
+  }
+
+  function setupPresence(){
+    if(!gameCode || !teamId) return;
+    onDisconnect(teamRef()).update({
+      online: false,
+      status: 'offline',
+      updatedAt: serverTimestamp()
+    });
+  }
+
+  function handleClosedGame(){
+    if(gameClosedHandled) return;
+    gameClosedHandled = true;
+    clearLocalGame();
+    alert('La sala fue finalizada por el presentador.');
+    showScreen('home');
+  }
+
   function updateTopbar(){
     document.getElementById('topGame').textContent = gameCode ? `Sala: ${gameCode}` : 'Sala: —';
     document.getElementById('topTeam').textContent = teamName ? `Equipo: ${teamName}` : (isHost ? 'Presentador' : 'Equipo: —');
     document.getElementById('topScore').textContent = `⭐ ${score} pts`;
     updateTimerDisplay();
+    updateHostButtons();
   }
 
   function formatTime(seconds){
@@ -369,6 +404,7 @@
       teamName, score, correctCount, currentRoom, timerSeconds,
       collectedDigits, finalCode: collectedDigits.join(''),
       status: currentRoom >= rooms.length ? 'finished' : 'playing',
+      online: true,
       updatedAt: serverTimestamp(),
       ...extra
     });
@@ -384,6 +420,14 @@
 
   function listenToGame(){
     if(!gameCode) return;
+
+    onValue(gameRef('meta'), snapshot => {
+      const meta = snapshot.val();
+      if(meta && meta.status === 'closed'){
+        handleClosedGame();
+      }
+    });
+
     onValue(gameRef('teams'), snapshot => {
       const teams = snapshot.val() || {};
       renderTeamsList(teams);
@@ -396,7 +440,7 @@
     const list = sortTeams(teams);
     document.getElementById('hostCountLabel').textContent = `${list.length} equipos`;
     if(!list.length){ box.innerHTML = 'Aún no hay equipos.'; return; }
-    box.innerHTML = list.map((t,i)=>`<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)"><strong class="gold">${i+1}.</strong> ${escapeHtml(t.teamName||'Equipo')} <span class="badge">${t.status||'lobby'}</span></div>`).join('');
+    box.innerHTML = list.map((t,i)=>`<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)"><strong class="gold">${i+1}.</strong> ${escapeHtml(t.teamName||'Equipo')} <span class="badge">${stripTags(statusLabel(t.status))}</span></div>`).join('');
   }
 
   function renderLeaderboard(teams){
@@ -418,18 +462,23 @@
   }
 
   function statusLabel(status){
+    if(status === 'closed') return '<span class="warn">Sala cerrada</span>';
+    if(status === 'offline') return '<span class="warn">Desconectado</span>';
     if(status === 'finished') return '<span class="ok">Finalizó</span>';
     if(status === 'playing') return '<span class="cyan">Jugando</span>';
     return '<span class="gold">En lobby</span>';
+  }
+
+  function stripTags(html){
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    return tmp.textContent || tmp.innerText || '';
   }
 
   function escapeHtml(value){
     return String(value).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
   }
 
-  // ============================================================
-  // CREAR / UNIRSE
-  // ============================================================
   window.showScreen = showScreen;
 
   window.createGame = async function(){
@@ -438,12 +487,22 @@
     teamId = '';
     teamName = '';
     isHost = true;
+    gameClosedHandled = false;
+
+    ['escapeTeamId','escapeTeamName','escapeCurrentRoom','escapeScore','escapeCorrectCount','escapeTimerSeconds','escapeDigits']
+      .forEach(key => localStorage.removeItem(key));
+
     localStorage.setItem('escapeIsHost','true');
     localStorage.setItem('escapeGameCode',gameCode);
+
     await set(gameRef('meta'), {
-      name, createdAt: serverTimestamp(), totalRooms: rooms.length,
+      name,
+      status: 'open',
+      createdAt: serverTimestamp(),
+      totalRooms: rooms.length,
       rules: 'Correcta +100, bonus rápido +50, error -30 segundos, tiempo restante suma al final.'
     });
+
     document.getElementById('gameCodeBox').textContent = gameCode;
     listenToGame();
     showScreen('lobby');
@@ -461,19 +520,37 @@
       return;
     }
 
+    const meta = exists.val();
+    if(meta.status === 'closed'){
+      alert('Esta sala ya fue finalizada. Pide al presentador que cree una sala nueva.');
+      return;
+    }
+
     gameCode = code;
     teamId = generateTeamId();
     teamName = name;
     isHost = false;
+    gameClosedHandled = false;
     currentRoom = 0; score = 0; correctCount = 0; timerSeconds = 1200;
     collectedDigits = ['?','?','?','?','?','?','?'];
     saveLocal();
 
     await set(teamRef(), {
-      teamName, members, score, correctCount, currentRoom, timerSeconds,
-      collectedDigits, finalCode:'???????', status:'lobby', joinedAt:serverTimestamp(), updatedAt:serverTimestamp()
+      teamName,
+      members,
+      score,
+      correctCount,
+      currentRoom,
+      timerSeconds,
+      collectedDigits,
+      finalCode:'???????',
+      status:'lobby',
+      online: true,
+      joinedAt:serverTimestamp(),
+      updatedAt:serverTimestamp()
     });
 
+    setupPresence();
     document.getElementById('gameCodeBox').textContent = gameCode;
     listenToGame();
     showScreen('lobby');
@@ -489,9 +566,37 @@
     }
   };
 
-  // ============================================================
-  // JUEGO
-  // ============================================================
+  window.closeCurrentGame = async function(){
+    if(!isHost || !gameCode){
+      alert('Solo el presentador puede finalizar la sala.');
+      return;
+    }
+
+    const ok = confirm('¿Seguro que quieres finalizar esta sala? Los equipos ya no podrán seguir usando este código.');
+    if(!ok) return;
+
+    gameClosedHandled = true;
+
+    const teamsSnapshot = await get(gameRef('teams'));
+    const teams = teamsSnapshot.val() || {};
+
+    const updates = {
+      'meta/status': 'closed',
+      'meta/closedAt': serverTimestamp()
+    };
+
+    Object.keys(teams).forEach(id => {
+      updates[`teams/${id}/status`] = 'closed';
+      updates[`teams/${id}/online`] = false;
+      updates[`teams/${id}/updatedAt`] = serverTimestamp();
+    });
+
+    await update(gameRef(), updates);
+    clearLocalGame();
+    alert('Sala finalizada. Ahora puedes crear una sala nueva con otro código.');
+    showScreen('home');
+  };
+
   window.startTeamGame = async function(){
     if(!teamId){
       alert('Esta pantalla es del presentador. Para jugar, entra como equipo desde otro celular o desde la opción Unirse como equipo.');
@@ -635,9 +740,6 @@
     window.startTeamGame();
   };
 
-  // ============================================================
-  // GRÁFICOS SVG
-  // ============================================================
   function vennSVG(type){
     const defs=`<defs><clipPath id="clipA"><ellipse cx="140" cy="90" rx="82" ry="68"/></clipPath><clipPath id="clipB"><ellipse cx="208" cy="90" rx="82" ry="68"/></clipPath></defs>`;
     const base=`<ellipse cx="140" cy="90" rx="82" ry="68" fill="none" stroke="#00f0ff" stroke-width="2" opacity=".7"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="none" stroke="#ff4ecd" stroke-width="2" opacity=".7"/><text x="98" y="54" fill="#00f0ff" font-size="14" font-family="Orbitron,monospace">A</text><text x="238" y="54" fill="#ff4ecd" font-size="14" font-family="Orbitron,monospace">B</text>`;
@@ -647,9 +749,6 @@
     return `<svg class="venn-svg" viewBox="0 0 350 180" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="20" width="110" height="140" rx="12" fill="rgba(0,240,255,.08)" stroke="#00f0ff" stroke-width="2"/><rect x="220" y="20" width="110" height="140" rx="12" fill="rgba(255,78,205,.08)" stroke="#ff4ecd" stroke-width="2"/><text x="75" y="44" fill="#00f0ff" font-size="13" text-anchor="middle" font-family="Orbitron,monospace">A</text><text x="275" y="44" fill="#ff4ecd" font-size="13" text-anchor="middle" font-family="Orbitron,monospace">B</text><circle cx="75" cy="72" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="77" fill="#e0f0ff" font-size="12" text-anchor="middle">1</text><circle cx="75" cy="105" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="110" fill="#e0f0ff" font-size="12" text-anchor="middle">2</text><circle cx="75" cy="138" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="143" fill="#e0f0ff" font-size="12" text-anchor="middle">3</text><circle cx="275" cy="62" r="11" fill="rgba(255,78,205,.25)" stroke="#ff4ecd"/><text x="275" y="67" fill="#e0f0ff" font-size="12" text-anchor="middle">a</text><circle cx="275" cy="95" r="11" fill="rgba(255,78,205,.25)" stroke="#ff4ecd"/><text x="275" y="100" fill="#e0f0ff" font-size="12" text-anchor="middle">b</text><line x1="86" y1="72" x2="264" y2="62" stroke="#7eff6e" stroke-width="2"/><line x1="86" y1="105" x2="264" y2="62" stroke="#7eff6e" stroke-width="2"/><line x1="86" y1="138" x2="264" y2="95" stroke="#7eff6e" stroke-width="2"/><text x="175" y="172" fill="#7eff6e" font-size="10" text-anchor="middle" font-family="Exo 2,sans-serif">f: A → B</text></svg>`;
   }
 
-  // ============================================================
-  // ARRANQUE
-  // ============================================================
   const params = new URLSearchParams(location.search);
   const codeFromUrl = params.get('sala');
   if(codeFromUrl){
@@ -659,6 +758,7 @@
     document.getElementById('gameCodeBox').textContent = gameCode;
     listenToGame();
     if(teamId){
+      setupPresence();
       showScreen('lobby');
     }else if(isHost){
       showScreen('lobby');
