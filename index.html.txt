@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Escape Lógico Multijugador 🔐</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050a14;--surface:#0d1a2e;--card:#0f2040;--card2:#132a52;
+    --accent1:#00f0ff;--accent2:#ff4ecd;--accent3:#7eff6e;--gold:#ffd700;
+    --warn:#ff6b35;--purple:#c084fc;--text:#e0f0ff;--muted:#7c98b5;
+    --border:rgba(0,240,255,.24);--glow:0 0 22px rgba(0,240,255,.28);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh;overflow-x:hidden}
+  body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 20% 50%,rgba(0,80,120,.18),transparent 60%),radial-gradient(ellipse at 80% 20%,rgba(120,0,100,.12),transparent 55%);pointer-events:none;z-index:0}
+  .screen{display:none;position:relative;z-index:1;min-height:100vh;padding:88px 18px 24px}
+  .screen.active{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+  .topbar{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(5,10,20,.96);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;align-items:center;gap:10px;backdrop-filter:blur(10px);flex-wrap:wrap}
+  .game-title{font-family:'Orbitron',monospace;font-size:12px;color:var(--accent1);letter-spacing:1.5px;font-weight:700}
+  .spacer{flex:1}.pill{border:1px solid var(--border);background:rgba(0,240,255,.06);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+  .timer-display{font-family:'Orbitron',monospace;font-size:19px;font-weight:700;color:var(--gold);text-shadow:0 0 12px rgba(255,215,0,.5);min-width:74px;text-align:right}
+  .timer-display.urgent{color:var(--warn);animation:pulse .5s infinite alternate}@keyframes pulse{from{opacity:1}to{opacity:.42}}
+  .logo{font-family:'Orbitron',monospace;font-size:clamp(28px,7vw,56px);font-weight:900;text-align:center;line-height:1.1;background:linear-gradient(135deg,var(--accent1),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 28px rgba(0,240,255,.45))}
+  .subtitle{font-size:clamp(12px,3vw,16px);color:var(--muted);letter-spacing:2px;text-transform:uppercase;text-align:center}
+  .panel{width:100%;max-width:860px;background:linear-gradient(180deg,rgba(15,32,64,.98),rgba(10,22,42,.98));border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:var(--glow)}
+  .panel.small{max-width:560px}.panel h2,.panel h3{font-family:'Orbitron',monospace;color:var(--accent1);letter-spacing:1.6px;margin-bottom:12px}.panel h2{font-size:18px}.panel h3{font-size:13px;color:var(--accent2)}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}.left{justify-content:flex-start}.mt{margin-top:12px}.mb{margin-bottom:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}input,textarea{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:'Exo 2',sans-serif;font-size:14px;padding:12px;outline:none}textarea{min-height:74px;resize:vertical}input:focus,textarea:focus{border-color:var(--accent1);box-shadow:0 0 0 3px rgba(0,240,255,.08)}
+  .btn{font-family:'Orbitron',monospace;font-size:12px;letter-spacing:1.4px;padding:12px 22px;border-radius:999px;border:none;cursor:pointer;transition:.22s}.btn:disabled{opacity:.45;cursor:not-allowed}.btn-primary{background:linear-gradient(135deg,var(--accent1),#0080ff);color:#001018;font-weight:900}.btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 0 24px rgba(0,240,255,.45)}.btn-secondary{background:transparent;border:1px solid var(--muted);color:var(--muted)}.btn-secondary:hover{border-color:var(--accent2);color:var(--accent2)}.btn-danger{background:rgba(255,107,53,.12);border:1px solid var(--warn);color:var(--warn)}
+  .notice{font-size:13px;line-height:1.55;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px}.ok{color:var(--accent3)}.warn{color:var(--warn)}.gold{color:var(--gold)}.cyan{color:var(--accent1)}.purple{color:var(--purple)}
+  .code-box{font-family:'Orbitron',monospace;font-size:clamp(28px,8vw,52px);letter-spacing:8px;color:var(--gold);text-align:center;text-shadow:0 0 22px rgba(255,215,0,.55)}
+  table{width:100%;border-collapse:collapse}.leaderboard th,.leaderboard td{padding:10px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px;text-align:left}.leaderboard th{color:var(--accent1);font-family:'Orbitron',monospace;font-size:10px;letter-spacing:1.2px}.leaderboard tr:first-child td{color:var(--gold);font-weight:700}.leaderboard .pos{font-family:'Orbitron',monospace;color:var(--gold)}
+  .room-name{font-family:'Orbitron',monospace;font-size:clamp(15px,4vw,24px);color:var(--accent1);text-align:center}.room-desc{font-size:14px;color:var(--muted);line-height:1.45;text-align:center}.progress-wrap{width:100%;height:8px;background:var(--surface);border-radius:999px;overflow:hidden}.progress{height:100%;background:linear-gradient(90deg,var(--accent1),var(--accent2));transition:width .4s;border-radius:999px}
+  .key-display{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}.key-label{font-family:'Orbitron',monospace;font-size:10px;color:var(--muted);letter-spacing:2px}.key-piece{width:34px;height:34px;border-radius:8px;background:var(--card);border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-size:15px;font-weight:700;color:var(--muted)}.key-piece.unlocked{border-color:var(--gold);color:var(--gold);box-shadow:0 0 12px rgba(255,215,0,.45);background:rgba(255,215,0,.1)}
+  .challenge-box{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;width:100%;box-shadow:var(--glow)}.challenge-question{font-size:clamp(14px,3vw,17px);line-height:1.72;margin-bottom:14px}.hl{color:var(--accent1);font-weight:700}.hlp{color:var(--purple);font-weight:700}
+  .options-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.opt-btn{background:var(--surface);border:2px solid var(--border);border-radius:12px;padding:13px 12px;color:var(--text);font-family:'Exo 2',sans-serif;font-size:13px;cursor:pointer;text-align:left;transition:.2s;line-height:1.42}.opt-btn:hover:not(:disabled){border-color:var(--accent1);color:var(--accent1);background:rgba(0,240,255,.05)}.opt-btn.correct{border-color:var(--accent3)!important;background:rgba(126,255,110,.1)!important;color:var(--accent3)!important}.opt-btn.wrong{border-color:var(--warn)!important;background:rgba(255,107,53,.1)!important;color:var(--warn)!important}.opt-btn:disabled{cursor:default}
+  .feedback{margin-top:14px;padding:13px 16px;border-radius:10px;font-size:13px;line-height:1.55;display:none}.feedback.show{display:block}.feedback.good{background:rgba(126,255,110,.1);border:1px solid var(--accent3);color:var(--accent3)}.feedback.bad{background:rgba(255,107,53,.1);border:1px solid var(--warn);color:var(--warn)}
+  .venn-container{display:flex;justify-content:center;margin:12px 0}.venn-svg{max-width:320px;width:100%}.truth-table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;font-family:'Orbitron',monospace}.truth-table th{background:rgba(0,240,255,.1);color:var(--accent1);padding:8px;border:1px solid var(--border);text-align:center}.truth-table td{padding:7px;border:1px solid var(--border);text-align:center}.truth-table tr:nth-child(even) td{background:rgba(255,255,255,.03)}.truth-table td.highlight{color:var(--gold);font-weight:700}.truth-table td.blank{color:var(--accent2);font-weight:700;letter-spacing:2px}.prop-diagram{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;margin:12px 0;font-family:'Orbitron',monospace;font-size:13px;text-align:center;line-height:2}.prop-diagram .sym{color:var(--gold);font-size:16px}
+  .stat-card{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center}.stat-card .val{font-family:'Orbitron',monospace;font-size:25px;color:var(--accent1)}.stat-card .lbl{font-size:10px;color:var(--muted);letter-spacing:1px;margin-top:4px}.manual-list{font-size:13px;line-height:1.7;color:var(--muted);padding-left:20px}.manual-list li{margin:5px 0}.badge{display:inline-flex;border-radius:999px;border:1px solid var(--border);padding:4px 8px;font-size:11px;color:var(--muted)}
+  @media(max-width:700px){.grid-2,.grid-3,.options-grid{grid-template-columns:1fr}.screen{padding-top:118px}.topbar{align-items:flex-start}.spacer{display:none}.timer-display{margin-left:auto}.panel{padding:15px}.leaderboard th:nth-child(5),.leaderboard td:nth-child(5){display:none}}
+</style>
+</head>
+<body>
+
+<div class="topbar" id="topbar">
+  <span class="game-title">🔐 ESCAPE LÓGICO MULTIJUGADOR</span>
+  <span class="pill" id="topGame">Sala: —</span>
+  <span class="pill" id="topTeam">Equipo: —</span>
+  <div class="spacer"></div>
+  <span class="pill" id="topScore">⭐ 0 pts</span>
+  <span class="timer-display" id="timerDisplay">20:00</span>
+</div>
+
+<section class="screen active" id="home">
+  <div class="logo">🔐 ESCAPE LÓGICO</div>
+  <div class="subtitle">Multijugador en vivo · Lógica matemática</div>
+  <div class="panel small">
+    <h2>Entrar al juego</h2>
+    <div class="notice mb">
+      Esta versión permite que mínimo 6 grupos entren desde celulares diferentes, se registren y compitan con ranking en vivo.
+    </div>
+    <div class="grid-2">
+      <button class="btn btn-primary" onclick="showScreen('createGame')">🧑‍🏫 Crear partida</button>
+      <button class="btn btn-secondary" onclick="showScreen('joinGame')">👥 Unirse como equipo</button>
+    </div>
+    <div class="row mt">
+      <button class="btn btn-secondary" onclick="showScreen('instructions')">📖 Instrucciones</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="createGame">
+  <div class="panel small">
+    <h2>Crear partida del curso</h2>
+    <p class="notice">Usa esta pantalla en el computador del presentador o en el celular del moderador. Se generará un código para que los equipos entren.</p>
+    <label>Nombre de la partida</label>
+    <input id="gameNameInput" placeholder="Ej: Lógica Matemática - Grupo 3" value="Lógica Matemática" />
+    <div class="row mt left">
+      <button class="btn btn-primary" onclick="createGame()">🚀 Crear sala</button>
+      <button class="btn btn-secondary" onclick="showScreen('home')">← Volver</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="joinGame">
+  <div class="panel small">
+    <h2>Registro de equipo</h2>
+    <label>Código de sala</label>
+    <input id="joinCodeInput" placeholder="Ej: A7K3P2" maxlength="8" />
+    <label>Nombre del equipo</label>
+    <input id="teamNameInput" placeholder="Ej: Equipo 1" />
+    <label>Integrantes</label>
+    <textarea id="teamMembersInput" placeholder="Nombres de los integrantes, separados por coma o salto de línea"></textarea>
+    <div class="row mt left">
+      <button class="btn btn-primary" onclick="joinGame()">✅ Registrarse</button>
+      <button class="btn btn-secondary" onclick="showScreen('home')">← Volver</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="lobby">
+  <div class="panel">
+    <h2>Lobby de partida</h2>
+    <div class="grid-2">
+      <div>
+        <div class="notice">Comparte este código con los equipos:</div>
+        <div class="code-box" id="gameCodeBox">------</div>
+        <p class="notice">Cuando todos estén registrados, cada equipo puede iniciar su escape desde su celular. El ranking se actualiza en vivo.</p>
+        <div class="row mt left">
+          <button class="btn btn-primary" id="startMyGameBtn" onclick="startTeamGame()">▶ Iniciar mi juego</button>
+          <button class="btn btn-secondary" onclick="showScreen('host')">📊 Ver ranking</button>
+        </div>
+      </div>
+      <div>
+        <h3>Equipos conectados</h3>
+        <div id="teamsList" class="notice">Aún no hay equipos.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="host">
+  <div class="panel">
+    <h2>Ranking en vivo</h2>
+    <div class="row left mb">
+      <span class="badge" id="hostGameLabel">Sala: —</span>
+      <span class="badge" id="hostCountLabel">0 equipos</span>
+      <button class="btn btn-secondary" onclick="copyJoinLink()">🔗 Copiar enlace</button>
+      <button class="btn btn-secondary" onclick="showScreen('lobby')">← Lobby</button>
+    </div>
+    <div id="leaderboardBox"></div>
+  </div>
+</section>
+
+<section class="screen" id="game">
+  <div class="panel" style="max-width:900px">
+    <div class="room-name" id="roomName"></div>
+    <div class="room-desc" id="roomDesc"></div>
+    <div class="progress-wrap mt"><div class="progress" id="progressBar" style="width:0%"></div></div>
+    <div class="key-display mt" id="keyDisplay"></div>
+    <div class="challenge-box mt">
+      <div class="challenge-question" id="challengeQuestion"></div>
+      <div id="extraVisual"></div>
+      <div class="options-grid" id="optionsGrid"></div>
+      <div class="feedback" id="feedbackBox"></div>
+    </div>
+    <div class="row mt" id="nextRow" style="display:none">
+      <button class="btn btn-primary" id="nextBtn" onclick="nextRoom()">Siguiente sala →</button>
+      <button class="btn btn-secondary" onclick="showScreen('host')">📊 Ver ranking</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="results">
+  <div class="panel small" style="text-align:center">
+    <h2 id="resultTitle">Resultado</h2>
+    <div class="notice">Código final obtenido:</div>
+    <div class="code-box" id="finalCode">???????</div>
+    <div class="grid-3 mt">
+      <div class="stat-card"><div class="val" id="statScore">0</div><div class="lbl">PUNTOS</div></div>
+      <div class="stat-card"><div class="val" id="statCorrect">0/7</div><div class="lbl">CORRECTAS</div></div>
+      <div class="stat-card"><div class="val" id="statTime">0:00</div><div class="lbl">TIEMPO RESTANTE</div></div>
+    </div>
+    <p class="notice mt" id="resultMsg"></p>
+    <div class="row mt">
+      <button class="btn btn-primary" onclick="showScreen('host')">🏆 Ver ranking final</button>
+      <button class="btn btn-secondary" onclick="restartTeamGame()">🔄 Reintentar</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="instructions">
+  <div class="panel">
+    <h2>Cómo usarlo en la exposición</h2>
+    <ol class="manual-list">
+      <li>Una persona abre el juego y presiona <strong>Crear partida</strong>.</li>
+      <li>El sistema genera un código de sala, por ejemplo <strong>A7K3P2</strong>.</li>
+      <li>Cada grupo abre el mismo enlace desde su celular, presiona <strong>Unirse como equipo</strong>, escribe el código, nombre e integrantes.</li>
+      <li>Cuando estén los equipos, cada grupo presiona <strong>Iniciar mi juego</strong>.</li>
+      <li>El ranking muestra en vivo puntaje, sala actual, respuestas correctas, tiempo restante y estado.</li>
+      <li>Gana el equipo que consiga mejor puntaje. En empate, gana quien termine con más tiempo restante.</li>
+    </ol>
+    <div class="notice mt">
+      Para que funcione realmente entre varios celulares debes configurar Firebase Realtime Database y reemplazar el objeto <strong>firebaseConfig</strong> en el código.
+    </div>
+    <div class="row mt left"><button class="btn btn-secondary" onclick="showScreen('home')">← Inicio</button></div>
+  </div>
+</section>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import {
+    getDatabase, ref, set, update, onValue, get, child, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+
+  // ============================================================
+  // 1) REEMPLAZA ESTO CON TU CONFIGURACIÓN REAL DE FIREBASE
+  // ============================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyAbQv5oE81ccCLstkKKqEtKxTrNVzcmdbw",
+    authDomain: "logica1-cf3b3.firebaseapp.com",
+    databaseURL: "https://logica1-cf3b3-default-rtdb.firebaseio.com/",
+    projectId: "logica1-cf3b3",
+    storageBucket: "logica1-cf3b3.firebasestorage.app",
+    messagingSenderId: "709439176754",
+    appId: "1:709439176754:web:391398d0c026d9defa3c2b"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // ============================================================
+  // PREGUNTAS / SALAS
+  // ============================================================
+  const rooms = [
+    {
+      name:"🔵 SALA 1 — Unión de Conjuntos",
+      desc:"A ∪ B contiene todos los elementos de A y B sin repetir.",
+      keyDigit:"7", extraType:'venn', extraData:'union',
+      question:`El sistema detecta dos conjuntos de estudiantes:<br>
+        <span class='hl'>A = {1, 2, 3, 4, 5}</span> → aprobaron Álgebra<br>
+        <span class='hl'>B = {3, 4, 5, 6, 7}</span> → aprobaron Cálculo<br><br>
+        ¿Cuántos estudiantes aprobaron <strong>al menos una</strong> materia? (A ∪ B)`,
+      options:["5 estudiantes","3 estudiantes","7 estudiantes","10 estudiantes"], correct:2,
+      explanation:"✅ A ∪ B = {1,2,3,4,5,6,7}. La unión junta todos los elementos sin repetir los comunes."
+    },
+    {
+      name:"🟣 SALA 2 — Intersección de Conjuntos",
+      desc:"A ∩ B son los elementos que están en A y en B al mismo tiempo.",
+      keyDigit:"3", extraType:'venn', extraData:'interseccion',
+      question:`Los sensores detectaron:<br>
+        <span class='hl'>A = {2, 4, 6, 8, 10}</span> → pares menores que 12<br>
+        <span class='hl'>B = {1, 2, 3, 4, 5}</span> → primeros 5 naturales<br><br>
+        ¿Cuáles elementos forman <strong>A ∩ B</strong>?`,
+      options:["{1, 2, 3, 4, 5, 6, 8, 10}","{2, 4}","{6, 8, 10}","{1, 3, 5}"], correct:1,
+      explanation:"✅ A ∩ B = {2,4}. Solo esos valores aparecen en ambos conjuntos."
+    },
+    {
+      name:"🟠 SALA 3 — Diferencia de Conjuntos",
+      desc:"A − B son los elementos de A que no están en B.",
+      keyDigit:"5", extraType:'venn', extraData:'diferencia',
+      question:`El archivo corrupto revela:<br>
+        <span class='hl'>A = {a, e, i, o, u}</span> → vocales<br>
+        <span class='hl'>B = {a, e, i}</span> → vocales anteriores<br><br>
+        ¿Cuál es el resultado de <strong>A − B</strong>?`,
+      options:["{a, e, i}","{o, u}","{a, e, i, o, u}","Conjunto vacío ∅"], correct:1,
+      explanation:"✅ A − B = {o,u}. Quitamos de A los elementos que también están en B."
+    },
+    {
+      name:"🟢 SALA 4 — Funciones Matemáticas",
+      desc:"Una función asigna exactamente una salida por cada entrada.",
+      keyDigit:"9", extraType:'venn', extraData:'funcion',
+      question:`Identifica cuál relación es una <strong>función válida</strong> de A en B:<br>
+        <span class='hl'>A = {1, 2, 3}</span> &nbsp; <span class='hl'>B = {a, b, c, d}</span>`,
+      options:["1→a, 1→b, 2→c","1→a, 2→a, 3→b","1→a, 2→b","1→a, 2→b, 2→c"], correct:1,
+      explanation:"✅ Es función porque cada elemento de A tiene exactamente una imagen. Dos entradas pueden compartir salida."
+    },
+    {
+      name:"⚡ SALA 5 — Conectivos Lógicos",
+      desc:"Los conectivos combinan proposiciones simples.",
+      keyDigit:"2", extraType:'propdiag',
+      extraData:`<div class='prop-diagram'><span class='sym'>p</span> = Llueve | <span class='sym'>q</span> = Hace frío<br><span class='sym'>p → q</span> = Si llueve, entonces hace frío</div>`,
+      question:`Sean <span class='hlp'>p = V</span> y <span class='hlp'>q = F</span>.<br><br>¿Cuál es el valor de <strong>p → q</strong>?`,
+      options:["Verdadero, porque p es verdadera","Falso, porque p=V y q=F","Verdadero, porque siempre es V","Falso, porque q es falsa siempre"], correct:1,
+      explanation:"✅ El condicional p → q solo es falso cuando p=V y q=F."
+    },
+    {
+      name:"📊 SALA 6 — Tabla de Verdad",
+      desc:"Las tablas de verdad evalúan todas las combinaciones posibles.",
+      keyDigit:"4", extraType:'table',
+      extraData:`<table class='truth-table'><thead><tr><th>p</th><th>q</th><th>¬p</th><th>¬p ∨ q</th></tr></thead><tbody><tr><td>V</td><td>V</td><td>F</td><td class='highlight'>V</td></tr><tr><td>V</td><td>F</td><td>F</td><td class='blank'>?</td></tr><tr><td>F</td><td>V</td><td>V</td><td class='highlight'>V</td></tr><tr><td>F</td><td>F</td><td>V</td><td class='highlight'>V</td></tr></tbody></table>`,
+      question:`Observa la tabla de <strong>¬p ∨ q</strong>.<br><br>¿Cuál valor corresponde a la celda marcada con <strong class='purple'>?</strong>?`,
+      options:["Verdadero, porque q=F hace la disyunción V","Falso, porque F∨F = F","Verdadero, porque ¬p siempre es V","Depende del contexto"], correct:1,
+      explanation:"✅ Si p=V, entonces ¬p=F. Como q=F, queda F∨F = Falso."
+    },
+    {
+      name:"🔄 SALA 7 — Leyes Lógicas",
+      desc:"Las leyes lógicas permiten transformar proposiciones equivalentes.",
+      keyDigit:"8", extraType:'propdiag',
+      extraData:`<div class='prop-diagram'><strong class='purple'>Leyes de De Morgan</strong><br><span class='sym'>¬(p ∧ q)</span> ≡ <span class='sym'>¬p ∨ ¬q</span><br><span class='sym'>¬(p ∨ q)</span> ≡ <span class='sym'>¬p ∧ ¬q</span></div>`,
+      question:`Usando De Morgan, ¿cuál es equivalente a:<br><br><span class='hlp' style='font-size:1.2em'>¬(p ∨ q)</span>?`,
+      options:["¬p ∧ ¬q","¬p ∨ ¬q","p ∧ q","p ∨ q"], correct:0,
+      explanation:"✅ ¬(p ∨ q) ≡ ¬p ∧ ¬q. Al negar una disyunción, se niegan ambas partes y cambia a conjunción."
+    }
+  ];
+
+  // ============================================================
+  // ESTADO LOCAL
+  // ============================================================
+  let gameCode = localStorage.getItem('escapeGameCode') || '';
+  let teamId = localStorage.getItem('escapeTeamId') || '';
+  let teamName = localStorage.getItem('escapeTeamName') || '';
+  let isHost = localStorage.getItem('escapeIsHost') === 'true';
+  let currentRoom = Number(localStorage.getItem('escapeCurrentRoom') || 0);
+  let score = Number(localStorage.getItem('escapeScore') || 0);
+  let correctCount = Number(localStorage.getItem('escapeCorrectCount') || 0);
+  let timerSeconds = Number(localStorage.getItem('escapeTimerSeconds') || 1200);
+  let collectedDigits = JSON.parse(localStorage.getItem('escapeDigits') || '["?","?","?","?","?","?","?"]');
+  let timerInterval = null;
+  let syncInterval = null;
+  let roomStartTime = 0;
+  let answered = false;
+
+  // ============================================================
+  // UTILIDADES
+  // ============================================================
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    updateTopbar();
+  }
+
+  function generateCode(){
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for(let i=0;i<6;i++) code += chars[Math.floor(Math.random()*chars.length)];
+    return code;
+  }
+
+  function generateTeamId(){
+    return 'team_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+  }
+
+  function saveLocal(){
+    localStorage.setItem('escapeGameCode', gameCode);
+    localStorage.setItem('escapeTeamId', teamId);
+    localStorage.setItem('escapeTeamName', teamName);
+    localStorage.setItem('escapeIsHost', String(isHost));
+    localStorage.setItem('escapeCurrentRoom', String(currentRoom));
+    localStorage.setItem('escapeScore', String(score));
+    localStorage.setItem('escapeCorrectCount', String(correctCount));
+    localStorage.setItem('escapeTimerSeconds', String(timerSeconds));
+    localStorage.setItem('escapeDigits', JSON.stringify(collectedDigits));
+  }
+
+  function updateTopbar(){
+    document.getElementById('topGame').textContent = gameCode ? `Sala: ${gameCode}` : 'Sala: —';
+    document.getElementById('topTeam').textContent = teamName ? `Equipo: ${teamName}` : (isHost ? 'Presentador' : 'Equipo: —');
+    document.getElementById('topScore').textContent = `⭐ ${score} pts`;
+    updateTimerDisplay();
+  }
+
+  function formatTime(seconds){
+    const m = Math.floor(Math.max(0,seconds)/60);
+    const s = Math.max(0,seconds)%60;
+    return `${m}:${String(s).padStart(2,'0')}`;
+  }
+
+  function updateTimerDisplay(){
+    const el = document.getElementById('timerDisplay');
+    el.textContent = formatTime(timerSeconds);
+    el.className = 'timer-display' + (timerSeconds < 120 ? ' urgent' : '');
+  }
+
+  function gameRef(path=''){
+    return ref(db, `escapeLogicoGames/${gameCode}${path ? '/' + path : ''}`);
+  }
+
+  function teamRef(){
+    return ref(db, `escapeLogicoGames/${gameCode}/teams/${teamId}`);
+  }
+
+  async function syncTeam(extra={}){
+    if(!gameCode || !teamId) return;
+    saveLocal();
+    await update(teamRef(), {
+      teamName, score, correctCount, currentRoom, timerSeconds,
+      collectedDigits, finalCode: collectedDigits.join(''),
+      status: currentRoom >= rooms.length ? 'finished' : 'playing',
+      updatedAt: serverTimestamp(),
+      ...extra
+    });
+  }
+
+  function sortTeams(teams){
+    return Object.values(teams || {}).sort((a,b)=>{
+      if((b.correctCount||0)!==(a.correctCount||0)) return (b.correctCount||0)-(a.correctCount||0);
+      if((b.score||0)!==(a.score||0)) return (b.score||0)-(a.score||0);
+      return (b.timerSeconds||0)-(a.timerSeconds||0);
+    });
+  }
+
+  function listenToGame(){
+    if(!gameCode) return;
+    onValue(gameRef('teams'), snapshot => {
+      const teams = snapshot.val() || {};
+      renderTeamsList(teams);
+      renderLeaderboard(teams);
+    });
+  }
+
+  function renderTeamsList(teams){
+    const box = document.getElementById('teamsList');
+    const list = sortTeams(teams);
+    document.getElementById('hostCountLabel').textContent = `${list.length} equipos`;
+    if(!list.length){ box.innerHTML = 'Aún no hay equipos.'; return; }
+    box.innerHTML = list.map((t,i)=>`<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)"><strong class="gold">${i+1}.</strong> ${escapeHtml(t.teamName||'Equipo')} <span class="badge">${t.status||'lobby'}</span></div>`).join('');
+  }
+
+  function renderLeaderboard(teams){
+    const box = document.getElementById('leaderboardBox');
+    const list = sortTeams(teams);
+    document.getElementById('hostGameLabel').textContent = `Sala: ${gameCode || '—'}`;
+    if(!list.length){ box.innerHTML = '<div class="notice">Todavía no hay equipos registrados.</div>'; return; }
+    box.innerHTML = `<table class="leaderboard"><thead><tr><th>#</th><th>Equipo</th><th>Puntos</th><th>Correctas</th><th>Sala</th><th>Tiempo</th><th>Código</th><th>Estado</th></tr></thead><tbody>${list.map((t,i)=>`
+      <tr>
+        <td class="pos">${i+1}</td>
+        <td>${escapeHtml(t.teamName||'Equipo')}</td>
+        <td>${t.score||0}</td>
+        <td>${t.correctCount||0}/7</td>
+        <td>${Math.min((t.currentRoom||0)+1,7)}</td>
+        <td>${formatTime(t.timerSeconds||0)}</td>
+        <td class="gold">${escapeHtml(t.finalCode||'???????')}</td>
+        <td>${statusLabel(t.status)}</td>
+      </tr>`).join('')}</tbody></table>`;
+  }
+
+  function statusLabel(status){
+    if(status === 'finished') return '<span class="ok">Finalizó</span>';
+    if(status === 'playing') return '<span class="cyan">Jugando</span>';
+    return '<span class="gold">En lobby</span>';
+  }
+
+  function escapeHtml(value){
+    return String(value).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+  }
+
+  // ============================================================
+  // CREAR / UNIRSE
+  // ============================================================
+  window.showScreen = showScreen;
+
+  window.createGame = async function(){
+    const name = document.getElementById('gameNameInput').value.trim() || 'Lógica Matemática';
+    gameCode = generateCode();
+    teamId = '';
+    teamName = '';
+    isHost = true;
+    localStorage.setItem('escapeIsHost','true');
+    localStorage.setItem('escapeGameCode',gameCode);
+    await set(gameRef('meta'), {
+      name, createdAt: serverTimestamp(), totalRooms: rooms.length,
+      rules: 'Correcta +100, bonus rápido +50, error -30 segundos, tiempo restante suma al final.'
+    });
+    document.getElementById('gameCodeBox').textContent = gameCode;
+    listenToGame();
+    showScreen('lobby');
+  };
+
+  window.joinGame = async function(){
+    const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+    const name = document.getElementById('teamNameInput').value.trim();
+    const members = document.getElementById('teamMembersInput').value.trim();
+    if(!code || !name){ alert('Escribe el código de sala y el nombre del equipo.'); return; }
+
+    const exists = await get(child(ref(db), `escapeLogicoGames/${code}/meta`));
+    if(!exists.exists()){
+      alert('No existe una partida con ese código. Revisa el código del presentador.');
+      return;
+    }
+
+    gameCode = code;
+    teamId = generateTeamId();
+    teamName = name;
+    isHost = false;
+    currentRoom = 0; score = 0; correctCount = 0; timerSeconds = 1200;
+    collectedDigits = ['?','?','?','?','?','?','?'];
+    saveLocal();
+
+    await set(teamRef(), {
+      teamName, members, score, correctCount, currentRoom, timerSeconds,
+      collectedDigits, finalCode:'???????', status:'lobby', joinedAt:serverTimestamp(), updatedAt:serverTimestamp()
+    });
+
+    document.getElementById('gameCodeBox').textContent = gameCode;
+    listenToGame();
+    showScreen('lobby');
+  };
+
+  window.copyJoinLink = async function(){
+    const url = `${location.origin}${location.pathname}?sala=${gameCode}`;
+    try{
+      await navigator.clipboard.writeText(url);
+      alert('Enlace copiado. Los equipos pueden abrirlo y escribir el código de sala.');
+    }catch{
+      alert(url);
+    }
+  };
+
+  // ============================================================
+  // JUEGO
+  // ============================================================
+  window.startTeamGame = async function(){
+    if(!teamId){
+      alert('Esta pantalla es del presentador. Para jugar, entra como equipo desde otro celular o desde la opción Unirse como equipo.');
+      return;
+    }
+    currentRoom = 0; score = 0; correctCount = 0; timerSeconds = 1200;
+    collectedDigits = ['?','?','?','?','?','?','?'];
+    saveLocal();
+    await syncTeam({status:'playing', startedAt: serverTimestamp()});
+    showScreen('game');
+    renderRoom();
+    startTimer();
+  };
+
+  function startTimer(){
+    clearInterval(timerInterval);
+    clearInterval(syncInterval);
+    updateTimerDisplay();
+    timerInterval = setInterval(async()=>{
+      timerSeconds--;
+      updateTimerDisplay();
+      saveLocal();
+      if(timerSeconds <= 0){
+        timerSeconds = 0;
+        await endGame();
+      }
+    },1000);
+    syncInterval = setInterval(()=>syncTeam(),5000);
+  }
+
+  function stopTimer(){
+    clearInterval(timerInterval);
+    clearInterval(syncInterval);
+  }
+
+  function renderRoom(){
+    answered = false;
+    const r = rooms[currentRoom];
+    if(!r){ endGame(); return; }
+    document.getElementById('roomName').innerHTML = r.name;
+    document.getElementById('roomDesc').textContent = r.desc;
+    document.getElementById('progressBar').style.width = `${currentRoom / rooms.length * 100}%`;
+    document.getElementById('challengeQuestion').innerHTML = r.question;
+
+    const keyDisplay = document.getElementById('keyDisplay');
+    keyDisplay.innerHTML = `<span class="key-label">CÓDIGO:</span>` + collectedDigits.map(d=>`<span class="key-piece ${d !== '?' ? 'unlocked' : ''}">${d}</span>`).join('');
+
+    const extra = document.getElementById('extraVisual');
+    if(r.extraType === 'venn') extra.innerHTML = `<div class="venn-container">${vennSVG(r.extraData)}</div>`;
+    else extra.innerHTML = r.extraData || '';
+
+    const grid = document.getElementById('optionsGrid');
+    grid.innerHTML = '';
+    r.options.forEach((opt,i)=>{
+      const btn = document.createElement('button');
+      btn.className = 'opt-btn';
+      btn.innerHTML = opt;
+      btn.onclick = ()=>selectAnswer(i);
+      grid.appendChild(btn);
+    });
+
+    document.getElementById('feedbackBox').className = 'feedback';
+    document.getElementById('feedbackBox').innerHTML = '';
+    document.getElementById('nextRow').style.display = 'none';
+    roomStartTime = timerSeconds;
+    syncTeam();
+  }
+
+  async function selectAnswer(idx){
+    if(answered) return;
+    answered = true;
+    const r = rooms[currentRoom];
+    const buttons = document.querySelectorAll('.opt-btn');
+    buttons.forEach(b=>b.disabled=true);
+    const feedback = document.getElementById('feedbackBox');
+    const timeUsed = roomStartTime - timerSeconds;
+
+    if(idx === r.correct){
+      buttons[idx].classList.add('correct');
+      let pts = 100;
+      if(timeUsed < 10) pts += 50;
+      score += pts;
+      correctCount++;
+      collectedDigits[currentRoom] = r.keyDigit;
+      feedback.className = 'feedback good show';
+      feedback.innerHTML = `${r.explanation}<br><strong>+${pts} puntos 🎉</strong>`;
+    }else{
+      buttons[idx].classList.add('wrong');
+      buttons[r.correct].classList.add('correct');
+      timerSeconds = Math.max(0, timerSeconds - 30);
+      feedback.className = 'feedback bad show';
+      feedback.innerHTML = `❌ Incorrecto. ${r.explanation}<br><em>−30 segundos de penalidad</em>`;
+    }
+
+    saveLocal();
+    updateTopbar();
+    await syncTeam();
+    document.getElementById('nextRow').style.display = 'flex';
+    document.getElementById('nextBtn').textContent = currentRoom < rooms.length-1 ? 'Siguiente sala →' : '🔓 Revelar código';
+  }
+
+  window.nextRoom = async function(){
+    currentRoom++;
+    if(currentRoom >= rooms.length){
+      await endGame();
+      return;
+    }
+    saveLocal();
+    renderRoom();
+  };
+
+  async function endGame(){
+    stopTimer();
+    if(timerSeconds > 0) score += timerSeconds;
+    currentRoom = rooms.length;
+    saveLocal();
+    await syncTeam({status:'finished', finishedAt:serverTimestamp()});
+
+    document.getElementById('finalCode').textContent = collectedDigits.join('');
+    document.getElementById('statScore').textContent = score;
+    document.getElementById('statCorrect').textContent = `${correctCount}/7`;
+    document.getElementById('statTime').textContent = formatTime(timerSeconds);
+    const title = document.getElementById('resultTitle');
+    const msg = document.getElementById('resultMsg');
+
+    if(correctCount === 7){
+      title.textContent = '🏆 ¡Escape perfecto!';
+      msg.textContent = 'Dominaron conjuntos, funciones y proposiciones. Revisen el ranking para ver si ganaron.';
+    }else if(correctCount >= 4){
+      title.textContent = '🎉 ¡Escape logrado!';
+      msg.textContent = `Terminaron con ${correctCount}/7 correctas. El ranking decidirá la posición final.`;
+    }else{
+      title.textContent = '⚠️ Escape incompleto';
+      msg.textContent = 'El sistema no fue restaurado por completo. Revisen los conceptos y vuelvan a intentarlo.';
+    }
+    showScreen('results');
+  }
+
+  window.restartTeamGame = function(){
+    if(!teamId){ showScreen('home'); return; }
+    window.startTeamGame();
+  };
+
+  // ============================================================
+  // GRÁFICOS SVG
+  // ============================================================
+  function vennSVG(type){
+    const defs=`<defs><clipPath id="clipA"><ellipse cx="140" cy="90" rx="82" ry="68"/></clipPath><clipPath id="clipB"><ellipse cx="208" cy="90" rx="82" ry="68"/></clipPath></defs>`;
+    const base=`<ellipse cx="140" cy="90" rx="82" ry="68" fill="none" stroke="#00f0ff" stroke-width="2" opacity=".7"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="none" stroke="#ff4ecd" stroke-width="2" opacity=".7"/><text x="98" y="54" fill="#00f0ff" font-size="14" font-family="Orbitron,monospace">A</text><text x="238" y="54" fill="#ff4ecd" font-size="14" font-family="Orbitron,monospace">B</text>`;
+    if(type==='union') return `<svg class="venn-svg" viewBox="0 0 350 180" xmlns="http://www.w3.org/2000/svg">${defs}<ellipse cx="140" cy="90" rx="82" ry="68" fill="rgba(0,240,255,.22)"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="rgba(255,78,205,.22)"/>${base}<text x="174" y="96" fill="#ffd700" font-size="11" text-anchor="middle" font-family="Exo 2,sans-serif">A∪B</text></svg>`;
+    if(type==='interseccion') return `<svg class="venn-svg" viewBox="0 0 350 180" xmlns="http://www.w3.org/2000/svg">${defs}<ellipse cx="140" cy="90" rx="82" ry="68" fill="rgba(0,240,255,.08)"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="rgba(255,78,205,.08)"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="rgba(255,215,0,.42)" clip-path="url(#clipA)"/>${base}<text x="174" y="96" fill="#ffd700" font-size="11" text-anchor="middle" font-family="Exo 2,sans-serif">A∩B</text></svg>`;
+    if(type==='diferencia') return `<svg class="venn-svg" viewBox="0 0 350 180" xmlns="http://www.w3.org/2000/svg">${defs}<ellipse cx="140" cy="90" rx="82" ry="68" fill="rgba(0,240,255,.32)"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="rgba(5,10,20,.92)" clip-path="url(#clipA)"/><ellipse cx="208" cy="90" rx="82" ry="68" fill="rgba(255,78,205,.08)"/>${base}<text x="110" y="96" fill="#ffd700" font-size="11" text-anchor="middle" font-family="Exo 2,sans-serif">A−B</text></svg>`;
+    return `<svg class="venn-svg" viewBox="0 0 350 180" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="20" width="110" height="140" rx="12" fill="rgba(0,240,255,.08)" stroke="#00f0ff" stroke-width="2"/><rect x="220" y="20" width="110" height="140" rx="12" fill="rgba(255,78,205,.08)" stroke="#ff4ecd" stroke-width="2"/><text x="75" y="44" fill="#00f0ff" font-size="13" text-anchor="middle" font-family="Orbitron,monospace">A</text><text x="275" y="44" fill="#ff4ecd" font-size="13" text-anchor="middle" font-family="Orbitron,monospace">B</text><circle cx="75" cy="72" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="77" fill="#e0f0ff" font-size="12" text-anchor="middle">1</text><circle cx="75" cy="105" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="110" fill="#e0f0ff" font-size="12" text-anchor="middle">2</text><circle cx="75" cy="138" r="11" fill="rgba(0,240,255,.25)" stroke="#00f0ff"/><text x="75" y="143" fill="#e0f0ff" font-size="12" text-anchor="middle">3</text><circle cx="275" cy="62" r="11" fill="rgba(255,78,205,.25)" stroke="#ff4ecd"/><text x="275" y="67" fill="#e0f0ff" font-size="12" text-anchor="middle">a</text><circle cx="275" cy="95" r="11" fill="rgba(255,78,205,.25)" stroke="#ff4ecd"/><text x="275" y="100" fill="#e0f0ff" font-size="12" text-anchor="middle">b</text><line x1="86" y1="72" x2="264" y2="62" stroke="#7eff6e" stroke-width="2"/><line x1="86" y1="105" x2="264" y2="62" stroke="#7eff6e" stroke-width="2"/><line x1="86" y1="138" x2="264" y2="95" stroke="#7eff6e" stroke-width="2"/><text x="175" y="172" fill="#7eff6e" font-size="10" text-anchor="middle" font-family="Exo 2,sans-serif">f: A → B</text></svg>`;
+  }
+
+  // ============================================================
+  // ARRANQUE
+  // ============================================================
+  const params = new URLSearchParams(location.search);
+  const codeFromUrl = params.get('sala');
+  if(codeFromUrl){
+    document.getElementById('joinCodeInput').value = codeFromUrl.toUpperCase();
+    showScreen('joinGame');
+  }else if(gameCode){
+    document.getElementById('gameCodeBox').textContent = gameCode;
+    listenToGame();
+    if(teamId){
+      showScreen('lobby');
+    }else if(isHost){
+      showScreen('lobby');
+    }
+  }
+  updateTopbar();
+</script>
+</body>
+</html>
